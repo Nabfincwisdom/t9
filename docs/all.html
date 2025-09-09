@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ALL — FRM v10</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b1220">
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;margin:0;background:#f8fafc;color:#0f172a}
+    .wrap{max-width:1000px;margin:16px auto;padding:0 12px}
+    .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+    .searchbox input{flex:1;padding:6px 10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;min-width:220px}
+    .btn{appearance:none;border:1px solid #cbd5e1;background:#fff;color:#0f172a;padding:6px 10px;border-radius:10px;cursor:pointer}
+    .q{background:#fff;border:1px solid #cbd5e1;border-radius:12px;margin:10px 0;padding:12px}
+    table.grid{width:100%;border-collapse:separate;border-spacing:0}
+    table.grid th,table.grid td{border:1.5px solid #334155;padding:6px 8px;text-align:left;vertical-align:top}
+    table.grid thead th{background:#e2e8f0}
+    pre{white-space:pre-wrap;background:#f1f5f9;border:1px dashed #94a3b8;padding:8px;border-radius:10px}
+    
+.eq-block{border:1px dashed var(--grid);background:#0b122010;padding:8px;border-radius:10px;margin:8px 0}
+.eq-row{display:flex;gap:8px;align-items:baseline;font-family:ui-monospace,Menlo,Consolas,monospace}
+.eq-row .lhs{flex:1;white-space:pre-wrap}
+.eq-row .eq{min-width:14px;text-align:center}
+.eq-row .rhs{min-width:140px;white-space:pre-wrap}
+.eq-row.final .rhs{font-weight:700;color:var(--ok)}
+
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ALL QUESTIONS — FRM v10</h1>
+  <div class="toolbar">
+    <div class="searchbox">
+      <input id="qsearch" placeholder="Search (e.g., 'liquidity', 'Bank S', 'DV01', '#12')" />
+      <button id="clearSearch" class="btn">Clear</button>
+      <a class="btn" href="index.html">Back to Quiz</a>
+    </div>
+  </div>
+  <div id="list"></div>
+</div>
+
+<!-- MathJax -->
+<script>
+window.MathJax = { tex: { inlineMath: [['$','$'], ['\\(','\\)']], displayMath: [['$$','$$'], ['\\[','\\]']] } };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" id="MathJax-script" async></script>
+
+<script>
+function esc(s){return String(s).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function renderTextBlock(txt){
+  const paras = String(txt||'').split(/\n{2,}/);
+  let out='';
+  for(const p of paras){
+    const lines = p.split(/\n/).filter(l=>l.trim().length>0);
+    const eqCount = lines.filter(l=>l.includes('=')).length;
+    const mostlyEq = eqCount >= Math.max(1, Math.floor(lines.length*0.5));
+    if(mostlyEq){
+      out += '<div class="eq-block">';
+      lines.forEach((l,i)=>{
+        const parts = l.split('=');
+        if(parts.length===2){
+          const lhs = esc(parts[0].trim()), rhs = esc(parts[1].trim());
+          out += '<div class="eq-row'+(i===lines.length-1?' final':'')+'"><span class="lhs">'+lhs+'</span><span class="eq">=</span><span class="rhs">'+rhs+'</span></div>';
+        } else {
+          out += '<div class="eq-row"><span class="lhs">'+esc(l)+'</span></div>';
+        }
+      });
+      out += '</div>';
+    } else {
+      out += '<pre>'+esc(p)+'</pre>';
+    }
+  }
+  return out;
+}
+function renderSegments(segments){
+  let html='';
+  for(const seg of (segments||[])){
+    if(seg.type==='text'){ if(seg.text && seg.text.trim()) html+=renderTextBlock(seg.text); }
+    else if(seg.type==='table'){
+      const rows=seg.rows||[], hdr=seg.header_rows||0;
+      html+='<table class="grid">';
+      if(hdr>0 && rows.length){ html+='<thead><tr>'+rows[0].map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead>'; }
+      const body=hdr>0?rows.slice(hdr):rows; html+='<tbody>';
+      for(const r of body){ html+='<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>'; }
+      html+='</tbody></table>';
+    } else if(seg.type==='image'){
+      const src=seg.src||'', alt=seg.alt||'figure';
+      html+='<figure style="margin:8px 0;"><img src="'+esc(src)+'" alt="'+esc(alt)+'" style="max-width:100%;height:auto;border:1px solid #cbd5e1;border-radius:8px;"/><figcaption style="font-size:12px;color:#475569;margin-top:4px;">'+esc(alt)+'</figcaption></figure>';
+    }
+  }
+  return html;
+}
+function typeset(){
+  if(window.MathJax && window.MathJax.typesetPromise){ MathJax.typesetPromise(); }
+}
+let DATA=[], query='';
+function qMatches(qstr, item){
+  if(!qstr) return true;
+  const ql = qstr.toLowerCase().replace(/^#/, '');
+  const inNum = String(item.number).includes(ql);
+  const stems = (item.segments||[]).filter(s=>s.type==='text').map(s=>s.text||'').join('\n').toLowerCase();
+  const opts  = ['A','B','C','D'].map(L => (item.options&&item.options[L])||'').join('\n').toLowerCase();
+  const off   = (item.official_segments||[]).filter(s=>s.type==='text').map(s=>s.text||'').join('\n').toLowerCase();
+  return inNum || stems.includes(ql) || opts.includes(ql) || off.includes(ql);
+}
+function renderList(){
+  const el = document.getElementById('list'); el.innerHTML='';
+  for(const q of DATA){
+    if(!qMatches(query,q)) continue;
+    let html = '<div class="q" id="q'+q.number+'"><h3>Q'+q.number+'</h3>';
+    html += renderSegments(q.segments);
+    html += '<ol type="A">';
+    for(const L of ['A','B','C','D']){ html += '<li>'+ (q.options&&q.options[L]||'') +'</li>'; }
+    html += '</ol>';
+    html += '<div><b>Correct:</b> '+(q.answer||'?')+'</div>';
+    if(q.official_segments){ html += '<div><b>Official solution:</b></div>'+renderSegments(q.official_segments); }
+    else if(q.official_raw){ html += '<div><b>Official solution:</b><pre>'+q.official_raw+'</pre></div>'; }
+    html += '</div>';
+    el.insertAdjacentHTML('beforeend', html);
+  }
+  typeset();
+}
+fetch('data.json', {cache:'no-store'}).then(r=>r.json()).then(d=>{ DATA=d; renderList(); });
+const s = document.getElementById('qsearch'); const clr = document.getElementById('clearSearch');
+s.oninput = ()=>{ query = s.value.trim(); renderList(); };
+clr.onclick = ()=>{ s.value=''; query=''; renderList(); };
+</script>
+</body></html>
